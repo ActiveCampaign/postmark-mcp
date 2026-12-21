@@ -1,0 +1,42 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "com.postmarkapp/postmark-mcp",
+  "title": "Postmark",
+  "description": "Official Postmark MCP server: send, template, search and diagnose transactional email.",
+  "repository": {
+    "url": "https://github.com/ActiveCampaign/postmark-mcp",
+    "source": "github"
+  },
+  "websiteUrl": "https://postmarkapp.com",
+  "version": "3.0.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "@activecampaign/postmark-mcp",
+      "version": "3.0.0",
+      "transport": { "type": "stdio" },
+      "environmentVariables": [
+        {
+          "name": "POSTMARK_SERVER_TOKEN",
+          "description": "Your Postmark server API token",
+          "isRequired": true,
+          "isSecret": true,
+          "format": "string"
+        },
+        {
+          "name": "DEFAULT_SENDER_EMAIL",
+          "description": "Default sender email address (must be a verified sender in Postmark)",
+          "isRequired": true,
+          "format": "string"
+        },
+        {
+          "name": "DEFAULT_MESSAGE_STREAM",
+          "description": "Postmark message stream, e.g. outbound",
+          "isRequired": true,
+          "default": "outbound",
+          "format": "string"
+        }
+      ]
+    }
+  ]
+}

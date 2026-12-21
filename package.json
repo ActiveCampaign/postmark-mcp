@@ -1,6 +1,7 @@
 {
   "name": "@activecampaign/postmark-mcp",
   "version": "3.0.0",
+  "mcpName": "com.postmarkapp/postmark-mcp",
   "description": "Official Postmark MCP server for sending emails via Claude and AI assistants",
   "keywords": [
     "postmark",
