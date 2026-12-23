@@ -14,6 +14,8 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { z } from "zod";
 import { createRequire } from 'module';
 import { createLogger } from './lib/log.js';
+import { resolvePostmarkUrl } from './lib/url.js';
+import { brotliRuntimeWarnings, withAcceptEncoding } from './lib/runtime.js';
 
 const require = createRequire(import.meta.url);
 const { version: clientVersion } = require('./package.json');
@@ -176,14 +178,12 @@ async function resolveServerToken(ref) {
  * Message / ErrorCode. Returns parsed JSON (or null for empty 2xx bodies).
  */
 async function postmarkRequest(path, options = {}) {
-  // All internal callers pass a literal path starting with '/'. The absolute-URL
-  // branch is kept for flexibility, but anything else is a programming error and
-  // would be an SSRF footgun if user-influenced input ever reached this parameter.
-  if (!path.startsWith('/') && !path.startsWith('http')) {
-    throw new Error(`postmarkRequest: path must start with '/' or 'http', got: ${path}`);
-  }
+  // All internal callers pass a literal path starting with '/'. Absolute URLs are
+  // accepted only on the Postmark API origin. Redirects are refused below
+  // (redirect: 'error') because fetch carries custom headers such as the API
+  // token across a cross-origin redirect.
   const { auth, ...fetchOptions } = options;
-  const url = path.startsWith('http') ? path : `${POSTMARK_API_BASE}${path}`;
+  const url = resolvePostmarkUrl(path, POSTMARK_API_BASE);
   const headers = {
     Accept: 'application/json',
     ...authHeader(auth),
@@ -191,14 +191,15 @@ async function postmarkRequest(path, options = {}) {
     'X-Postmark-Client-Version': clientVersion,
     ...(mcpClient?.name && { 'X-Postmark-MCP-Client': [mcpClient.name, mcpClient.version].filter(Boolean).join('/') }),
     ...(agentLabel && { 'X-Agent-Label': agentLabel }),
-    ...fetchOptions.headers,
+    // Node's fetch advertises br by default; never ask for it (CVE-2026-111497).
+    ...withAcceptEncoding(fetchOptions.headers),
   };
   if (fetchOptions.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   let res;
   try {
-    res = await fetch(url, { ...fetchOptions, headers, signal: controller.signal });
+    res = await fetch(url, { ...fetchOptions, headers, redirect: 'error', signal: controller.signal });
   } catch (err) {
     if (err.name === 'AbortError') throw new Error(`Postmark request timed out after ${REQUEST_TIMEOUT_MS/1000}s: ${path}`);
     throw err;
@@ -249,6 +250,13 @@ async function initializeServices() {
       console.error('  → View streams at: https://account.postmarkapp.com → your server → Message Streams');
       process.exit(1);
     }
+
+    brotliRuntimeWarnings({
+      node: process.versions.node,
+      execPath: process.execPath,
+      sharedBrotli: Boolean(process.config.variables?.node_shared_brotli),
+      brotli: process.versions.brotli,
+    }).forEach((line) => console.error(line));
 
     console.error('Initializing Postmark MCP server..');
     console.error('Default sender: ', defaultSender);
